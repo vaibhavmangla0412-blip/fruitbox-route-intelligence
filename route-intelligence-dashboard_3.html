@@ -1,0 +1,484 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Route Intelligence — Delivery Pattern Analysis</title>
+<style>
+:root{
+  --coral:#D85840; --coral-d:#C24630; --coral-soft:#FCEDE9; --coral-mid:#EFA192;
+  --ink:#202838; --ink2:#485060; --muted:#7C8791; --line:#E8EBEE;
+  --bg:#F4F4F4; --card:#fff;
+  --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;height:100%}
+body{background:var(--bg);color:var(--ink2);font-family:var(--sans);font-size:13px;-webkit-font-smoothing:antialiased}
+:focus-visible{outline:2px solid var(--coral);outline-offset:2px}
+.app{display:grid;grid-template-columns:1fr 320px;height:100vh;overflow:hidden}
+
+.rail{background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:4px}
+.rail .ic{width:40px;height:40px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#98A2AC;cursor:pointer;position:relative}
+.rail .ic:hover{background:#F6F7F8;color:var(--ink2)}
+.rail .ic.on{color:var(--coral)}
+.rail .ic.on::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--coral)}
+.rail .sp{flex:1}
+
+.main{display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.top{background:#fff;border-bottom:1px solid var(--line);height:58px;flex:0 0 58px;display:flex;align-items:center;gap:14px;padding:0 20px}
+.top h1{margin:0;font-size:17px;font-weight:700;color:var(--ink);letter-spacing:-.01em;white-space:nowrap}
+.synthtag{background:var(--coral-soft);color:var(--coral-d);border:1px solid #F3C9BF;font-size:10px;font-weight:700;
+  letter-spacing:.06em;padding:3px 8px;border-radius:4px;text-transform:uppercase;white-space:nowrap}
+.search{margin-left:auto;position:relative;width:290px}
+.search input{width:100%;height:34px;border:1px solid var(--line);border-radius:6px;background:#FAFBFB;padding:0 12px 0 32px;font-family:inherit;font-size:13px;color:var(--ink)}
+.search input:focus{outline:none;border-color:var(--coral);background:#fff}
+.search svg{position:absolute;left:10px;top:9px;color:var(--muted)}
+.avatar{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink);font-weight:600;white-space:nowrap}
+.avatar .dot{width:26px;height:26px;border-radius:50%;background:#E9EEF3;display:flex;align-items:center;justify-content:center;color:#5B6B7A}
+
+.tabs{background:#fff;border-bottom:1px solid var(--line);display:flex;gap:2px;padding:0 20px;flex:0 0 auto}
+.tab{appearance:none;background:none;border:0;border-bottom:2px solid transparent;padding:11px 14px;font-family:inherit;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected=true]{color:var(--coral);border-bottom-color:var(--coral)}
+
+.scroll{overflow-y:auto;padding:16px 20px 40px;flex:1}
+.grid{display:grid;gap:14px}
+.g5{grid-template-columns:repeat(5,1fr)}
+.g4{grid-template-columns:repeat(4,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g2{grid-template-columns:1fr 1fr}
+.g21{grid-template-columns:1.35fr 1fr}
+@media(max-width:1560px){.g5{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:1460px){.g4{grid-template-columns:repeat(2,1fr)}}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;min-width:0}
+.ch{padding:11px 14px 10px;border-bottom:1px solid var(--line)}
+.ch .row{display:flex;align-items:center;gap:8px}
+.ch .t{font-size:13.5px;font-weight:700;color:var(--ink)}
+.ch .kebab{margin-left:auto;color:#B4BCC4;cursor:pointer;letter-spacing:1px;font-size:14px;line-height:1}
+.ch .d{font-size:11.5px;color:var(--muted);line-height:1.45;margin:4px 0 0}
+.cb{padding:14px;flex:1;min-width:0}
+
+.kpi .ch{border-bottom:0;padding:11px 14px 0}
+.kpi .cb{display:flex;align-items:center;gap:12px;padding:6px 14px 14px}
+.kpi .v{font-family:var(--mono);font-size:26px;font-weight:700;color:var(--coral);letter-spacing:-.02em;line-height:1}
+.kpi .v.ink{color:var(--ink)}
+.kpi .ico{color:var(--coral);flex:0 0 auto;opacity:.9}
+
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:10px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid #F2F4F5;font-size:12px;color:var(--ink2)}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;background:#F1F3F5;color:var(--ink2)}
+.chip.c{background:var(--coral-soft);color:var(--coral-d)}
+
+.ahead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px}
+.ahead .a{font-size:16px;font-weight:700;color:var(--ink)}
+.ahead .m{font-size:12px;color:var(--muted)}
+.ahead select{margin-left:auto;appearance:none;border:1px solid var(--line);background:#FAFBFB url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%237C8791' stroke-width='3'><path d='M6 9l6 6 6-6'/></svg>") no-repeat right 10px center;
+  border-radius:6px;padding:7px 28px 7px 11px;font-family:inherit;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer}
+.ahead select:focus{outline:none;border-color:var(--coral)}
+
+.ac{position:absolute;z-index:40;top:38px;left:0;right:0;background:#fff;border:1px solid var(--line);border-radius:6px;
+  box-shadow:0 8px 24px rgba(32,40,56,.13);max-height:300px;overflow:auto;display:none}
+.ac.open{display:block}
+.ac button{display:flex;width:100%;gap:10px;align-items:center;background:none;border:0;text-align:left;padding:8px 12px;cursor:pointer;font-family:inherit;font-size:12.5px;color:var(--ink)}
+.ac button:hover,.ac button.on{background:var(--coral-soft)}
+.ac .r{margin-left:auto;color:var(--muted);font-size:11px}
+
+.filters{background:#fff;border-left:1px solid var(--line);overflow-y:auto;padding:16px}
+.fsec{font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--ink);display:flex;align-items:center;gap:8px;margin:0 0 10px}
+.fsec span{font-weight:600;color:var(--muted);letter-spacing:0;text-transform:none;font-size:11px}
+.fcard{border:1px solid var(--line);border-radius:7px;padding:11px 12px;margin-bottom:10px}
+.frow{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.flab{font-size:12.5px;font-weight:700;color:var(--ink)}
+.tog{width:32px;height:18px;border-radius:999px;background:#D7DCE1;position:relative;cursor:pointer;flex:0 0 32px;transition:background .15s}
+.tog.on{background:var(--coral)}
+.tog i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}
+.tog.on i{left:16px}
+.pill{appearance:none;border:0;background:var(--coral);color:#fff;font-family:inherit;font-size:12px;font-weight:700;padding:6px 12px;border-radius:5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.pill.ghost{background:#fff;color:var(--coral);border:1px solid var(--coral)}
+.pill select{appearance:none;background:none;border:0;color:inherit;font:inherit;cursor:pointer;outline:none}
+.pill select option{color:var(--ink);background:#fff}
+.foot{font-size:10.5px;color:var(--muted);line-height:1.5;padding-top:12px;border-top:1px solid var(--line);margin-top:6px}
+.hidden{display:none!important}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+
+<div class="app">
+  <div class="main">
+    <header class="top">
+      <h1>Route Intelligence — Delivery Pattern Analysis</h1>
+      <div class="search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+        <input id="q" type="text" placeholder="Search address or suburb…" autocomplete="off" aria-label="Search address">
+        <div class="ac" id="ac"></div>
+      </div>
+      <div class="avatar"><span class="dot"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>Fruitbox</div>
+    </header>
+
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true"  data-v="sales">Sales — Location Pattern</button>
+      <button class="tab" role="tab" aria-selected="false" data-v="mkt">Marketing — Network KPIs</button>
+    </div>
+
+    <div class="scroll">
+      <div id="v-sales"></div>
+      <div id="v-mkt" class="hidden"></div>
+    </div>
+  </div>
+
+  <aside class="filters">
+    <p class="fsec">Reports <span>1 available</span></p>
+    <div class="fcard"><button class="pill ghost" style="width:100%;justify-content:space-between">Browse Reports
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 9l6 6 6-6"/></svg></button></div>
+    <p class="fsec" style="margin-top:16px">Filters <span id="fN"></span></p>
+    <div class="fcard"><div class="frow"><span class="flab">Hub</span><span class="tog on"><i></i></span></div>
+      <button class="pill"><select id="fHub"></select><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 9l6 6 6-6"/></svg></button></div>
+    <div class="fcard"><div class="frow"><span class="flab">Run / Route</span><span class="tog on"><i></i></span></div>
+      <button class="pill"><select id="fRun"></select><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 9l6 6 6-6"/></svg></button></div>
+    <div class="fcard"><div class="frow"><span class="flab">Day</span><span class="tog on"><i></i></span></div>
+      <button class="pill"><select id="fDay"></select><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 9l6 6 6-6"/></svg></button></div>
+    <div class="fcard"><div class="frow"><span class="flab">Order type</span><span class="tog on"><i></i></span></div>
+      <button class="pill"><select id="fTyp"></select><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 9l6 6 6-6"/></svg></button></div>
+    <div class="fcard"><div class="frow"><span class="flab">Suburb</span><span class="tog on"><i></i></span></div>
+      <button class="pill"><select id="fSub"></select><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 9l6 6 6-6"/></svg></button></div>
+  </aside>
+</div>
+
+<script>
+var D = {"days":["Mon","Tue","Wed","Thu","Fri"],"slots":["00\u201302","02\u201304","04\u201306","06\u201308"],"routes":[{"label":"CBD 2","code":"VIC - COMBINED - CBD 2 - Wednesday","day":"Wednesday","hub":"VIC-Kensington","date":"15/07/2026","orders":115,"customers":33,"addresses":13,"suburbs":2,"cls":{"Milk Box":40,"Fruit Box":75},"flags":{"pass":60,"dock":35,"lift":41,"fridge":34,"bowl":22,"call":6}},{"label":"EAST","code":"VIC - COMBINED - EAST - Wednesday","day":"Wednesday","hub":"VIC-Kensington","date":"15/07/2026","orders":76,"customers":56,"addresses":53,"suburbs":18,"cls":{"Milk Box":47,"Fruit Box":29},"flags":{"pass":19,"dock":1,"lift":6,"fridge":8,"bowl":0,"call":9}}],"buildings":[{"addr":"80 Collins Street","suburb":"Melbourne","pc":3000,"route":"CBD 2","day":"Wednesday","drops":37,"tenants":["Axis Communications Pty Ltd","CBRE c/o Macquarie Group Limited","Dexus Holdings Pty Ltd","EatFirst - AON","Exchange House Services Australia Pty Ltd","FPA Patent Attorneys","Iberdrola Australia Networks Pty Ltd","MA Financial","McKinsey & Company","QIC Ltd - Queensland Investment Corp","Savills"],"levels":["Level 11","Level 19","Level 20","Level 21","Level 22","Level 23","Level 25","Level 26","Level 27","Level 28","Level 29","Level 30","Level 31","Level 32","Level 33","Level 34","Level 35","Level 4","Level 5","Level 51"],"flags":{"pass":28,"dock":3,"lift":11,"fridge":12,"bowl":0,"call":0},"cls":{"Milk Box":14,"Fruit Box":23},"tenantCount":11,"primarySlot":0,"servedDays":["Mon","Wed","Thu","Fri"],"byday":{"Mon":47,"Tue":0,"Wed":37,"Thu":32,"Fri":35},"slots":{"Mon":[47,0,0,0],"Tue":[0,0,0,0],"Wed":[37,0,0,0],"Thu":[32,0,0,0],"Fri":[35,0,0,0]},"weekDrops":151,"daysServed":4,"avgOrderValue":41.95,"weekValue":6333.84},{"addr":"271 Spring Street","suburb":"Melbourne","pc":3001,"route":"CBD 2","day":"Wednesday","drops":22,"tenants":["Australian Unity","InfoTrack Pty Ltd","National Dental Care","Visit Victoria Limited"],"levels":["Ground","Level 10","Level 11","Level 12","Level 13","Level 14","Level 15","Level 5","Level 6","Level 7","Level 8","Level 9"],"flags":{"pass":2,"dock":0,"lift":1,"fridge":3,"bowl":0,"call":2},"cls":{"Fruit Box":12,"Milk Box":10},"tenantCount":4,"primarySlot":0,"servedDays":["Mon","Wed","Thu"],"byday":{"Mon":28,"Tue":0,"Wed":22,"Thu":22,"Fri":0},"slots":{"Mon":[28,0,0,0],"Tue":[0,0,0,0],"Wed":[22,0,0,0],"Thu":[22,0,0,0],"Fri":[0,0,0,0]},"weekDrops":72,"daysServed":3,"avgOrderValue":40.73,"weekValue":2932.36},{"addr":"321 Exhibition Street","suburb":"Melbourne","pc":3000,"route":"CBD 2","day":"Wednesday","drops":14,"tenants":["Origin Energy","Vision Super Pty Ltd"],"levels":["Basement","Level 1","Level 14","Level 2","Level 3","Level 4","Level 5","Level 6","Level 7","Level 8"],"flags":{"pass":1,"dock":13,"lift":1,"fridge":1,"bowl":12,"call":1},"cls":{"Milk Box":2,"Fruit Box":12},"tenantCount":2,"primarySlot":1,"servedDays":["Mon","Tue","Wed","Thu","Fri"],"byday":{"Mon":9,"Tue":8,"Wed":14,"Thu":16,"Fri":13},"slots":{"Mon":[0,9,0,0],"Tue":[0,8,0,0],"Wed":[0,14,0,0],"Thu":[0,16,0,0],"Fri":[0,13,0,0]},"weekDrops":60,"daysServed":5,"avgOrderValue":45.71,"weekValue":2742.86},{"addr":"130 Lonsdale Street","suburb":"Melbourne","pc":3000,"route":"CBD 2","day":"Wednesday","drops":14,"tenants":["JLL Australian Super (CP)","Selfwealth Ltd","United Super Pty Ltd - Cbus","Victorian Tertiary Admissions Centre"],"levels":["Level 19","Level 20","Level 21","Level 22","Level 28","Level 29","Level 30","Level 31","Level 32","Level 33","Level 34","Level 35","Level 7"],"flags":{"pass":6,"dock":6,"lift":6,"fridge":1,"bowl":0,"call":0},"cls":{"Fruit Box":13,"Milk Box":1},"tenantCount":4,"primarySlot":1,"servedDays":["Mon","Tue","Wed","Thu","Fri"],"byday":{"Mon":14,"Tue":15,"Wed":14,"Thu":18,"Fri":11},"slots":{"Mon":[0,14,0,0],"Tue":[15,0,0,0],"Wed":[14,0,0,0],"Thu":[0,18,0,0],"Fri":[0,11,0,0]},"weekDrops":72,"daysServed":5,"avgOrderValue":46.86,"weekValue":3373.71},{"addr":"280 Little Collins Street","suburb":"Melbourne","pc":3000,"route":"CBD 2","day":"Wednesday","drops":10,"tenants":["JLL Omnicom Real Estate Group"],"levels":["Level 2","Level 3","Level 4","Level 5","Level 6"],"flags":{"pass":10,"dock":10,"lift":10,"fridge":10,"bowl":10,"call":0},"cls":{"Milk Box":5,"Fruit Box":5},"tenantCount":1,"primarySlot":1,"servedDays":["Mon","Tue","Wed","Thu","Fri"],"byday":{"Mon":12,"Tue":13,"Wed":10,"Thu":12,"Fri":12},"slots":{"Mon":[0,12,0,0],"Tue":[0,0,13,0],"Wed":[0,10,0,0],"Thu":[12,0,0,0],"Fri":[0,12,0,0]},"weekDrops":59,"daysServed":5,"avgOrderValue":40.0,"weekValue":2360.0},{"addr":"2 Lonsdale Street","suburb":"Melbourne","pc":3000,"route":"CBD 2","day":"Wednesday","drops":5,"tenants":["HESTA"],"levels":["Level 20","Level 21","Level 23","Level 24","Level 25"],"flags":{"pass":3,"dock":3,"lift":3,"fridge":1,"bowl":0,"call":0},"cls":{"Fruit Box":5},"tenantCount":1,"primarySlot":2,"servedDays":["Mon","Tue","Wed","Thu","Fri"],"byday":{"Mon":6,"Tue":6,"Wed":5,"Thu":6,"Fri":6},"slots":{"Mon":[0,6,0,0],"Tue":[0,0,6,0],"Wed":[0,0,5,0],"Thu":[0,0,6,0],"Fri":[0,0,6,0]},"weekDrops":29,"daysServed":5,"avgOrderValue":48.0,"weekValue":1392.0},{"addr":"631 Springvale Road","suburb":"Mulgrave","pc":3170,"route":"EAST","day":"Wednesday","drops":5,"tenants":["Carlisle Homes","Daimler Truck Australia Pacific Pty Ltd"],"levels":["Ground","Level 1","Level 2","Level 3","Level 4"],"flags":{"pass":5,"dock":0,"lift":5,"fridge":0,"bowl":0,"call":0},"cls":{"Fruit Box":4,"Milk Box":1},"tenantCount":2,"primarySlot":3,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":5,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,0,5],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":5,"daysServed":1,"avgOrderValue":44.8,"weekValue":224.0},{"addr":"31 Gilby Road","suburb":"Mount Waverley","pc":3149,"route":"EAST","day":"Wednesday","drops":4,"tenants":["Winc - A2b"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":3,"bowl":0,"call":0},"cls":{"Fruit Box":1,"Milk Box":3},"tenantCount":1,"primarySlot":2,"servedDays":["Mon","Wed","Fri"],"byday":{"Mon":3,"Tue":0,"Wed":4,"Thu":0,"Fri":5},"slots":{"Mon":[0,0,0,3],"Tue":[0,0,0,0],"Wed":[0,0,4,0],"Thu":[0,0,0,0],"Fri":[0,0,5,0]},"weekDrops":12,"daysServed":3,"avgOrderValue":36.0,"weekValue":432.0},{"addr":"364 Huntingdale Road","suburb":"Oakleigh South","pc":3167,"route":"EAST","day":"Wednesday","drops":4,"tenants":["Tesla Motors Australia Pty Ltd - Oakleigh South"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Fruit Box":2,"Milk Box":2},"tenantCount":1,"primarySlot":2,"servedDays":["Mon","Wed"],"byday":{"Mon":3,"Tue":0,"Wed":4,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,3,0],"Tue":[0,0,0,0],"Wed":[0,0,4,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":7,"daysServed":2,"avgOrderValue":40.0,"weekValue":280.0},{"addr":"150 Lonsdale Street","suburb":"Melbourne","pc":3000,"route":"CBD 2","day":"Wednesday","drops":3,"tenants":["COS - Amplifon","Hewlett Packard - ISS integrated Services","Team Super Services Pty Ltd"],"levels":["Level 11","Level 25","Level 7"],"flags":{"pass":2,"dock":0,"lift":2,"fridge":1,"bowl":0,"call":2},"cls":{"Milk Box":3},"tenantCount":3,"primarySlot":2,"servedDays":["Mon","Tue","Wed","Thu","Fri"],"byday":{"Mon":2,"Tue":2,"Wed":3,"Thu":4,"Fri":3},"slots":{"Mon":[0,0,2,0],"Tue":[0,2,0,0],"Wed":[0,0,3,0],"Thu":[0,4,0,0],"Fri":[0,3,0,0]},"weekDrops":14,"daysServed":5,"avgOrderValue":32.0,"weekValue":448.0},{"addr":"55 College Way","suburb":"Clayton","pc":3168,"route":"EAST","day":"Wednesday","drops":3,"tenants":["ADCO Group Pty Ltd"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1,"Fruit Box":2},"tenantCount":1,"primarySlot":1,"servedDays":["Tue","Wed","Thu"],"byday":{"Mon":0,"Tue":3,"Wed":3,"Thu":3,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,3,0,0],"Wed":[3,0,0,0],"Thu":[0,3,0,0],"Fri":[0,0,0,0]},"weekDrops":9,"daysServed":3,"avgOrderValue":42.67,"weekValue":384.0},{"addr":"399 Warrigal Road","suburb":"Cheltenham","pc":3192,"route":"EAST","day":"Wednesday","drops":3,"tenants":["ADCO Group PTY Limited"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Fruit Box":2,"Milk Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Mon","Wed","Fri"],"byday":{"Mon":2,"Tue":0,"Wed":3,"Thu":0,"Fri":3},"slots":{"Mon":[0,2,0,0],"Tue":[0,0,0,0],"Wed":[0,3,0,0],"Thu":[0,0,0,0],"Fri":[0,3,0,0]},"weekDrops":8,"daysServed":3,"avgOrderValue":42.67,"weekValue":341.33},{"addr":"3 Albert Coates Lane","suburb":"Melbourne","pc":3000,"route":"CBD 2","day":"Wednesday","drops":2,"tenants":["The Commons"],"levels":[],"flags":{"pass":2,"dock":0,"lift":2,"fridge":2,"bowl":0,"call":0},"cls":{"Fruit Box":1,"Milk Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Mon","Wed","Thu","Fri"],"byday":{"Mon":2,"Tue":0,"Wed":2,"Thu":1,"Fri":2},"slots":{"Mon":[0,2,0,0],"Tue":[0,0,0,0],"Wed":[0,2,0,0],"Thu":[0,1,0,0],"Fri":[0,2,0,0]},"weekDrops":7,"daysServed":4,"avgOrderValue":40.0,"weekValue":280.0},{"addr":"287 Lonsdale Street","suburb":"Melbourne","pc":3000,"route":"CBD 2","day":"Wednesday","drops":2,"tenants":["Estar Online","JustCo (Australia Onshore) Pty Ltd - Lonsdale Street"],"levels":["Level 4"],"flags":{"pass":0,"dock":0,"lift":0,"fridge":1,"bowl":0,"call":0},"cls":{"Milk Box":1,"Fruit Box":1},"tenantCount":2,"primarySlot":0,"servedDays":["Mon","Tue","Wed","Thu","Fri"],"byday":{"Mon":3,"Tue":1,"Wed":2,"Thu":2,"Fri":2},"slots":{"Mon":[3,0,0,0],"Tue":[0,1,0,0],"Wed":[2,0,0,0],"Thu":[0,2,0,0],"Fri":[2,0,0,0]},"weekDrops":10,"daysServed":5,"avgOrderValue":40.0,"weekValue":400.0},{"addr":"501 Swanston Street","suburb":"Melbourne","pc":3000,"route":"CBD 2","day":"Wednesday","drops":2,"tenants":["Women's Housing Limited"],"levels":["Level 13"],"flags":{"pass":2,"dock":0,"lift":2,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1,"Fruit Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Mon","Tue","Wed","Thu","Fri"],"byday":{"Mon":2,"Tue":2,"Wed":2,"Thu":2,"Fri":2},"slots":{"Mon":[2,0,0,0],"Tue":[0,2,0,0],"Wed":[0,2,0,0],"Thu":[2,0,0,0],"Fri":[0,2,0,0]},"weekDrops":10,"daysServed":5,"avgOrderValue":40.0,"weekValue":400.0},{"addr":"17 Bennetts Lane","suburb":"Melbourne","pc":3000,"route":"CBD 2","day":"Wednesday","drops":2,"tenants":["ADP Consulting Pty Ltd"],"levels":["Level 7","Level 8"],"flags":{"pass":2,"dock":0,"lift":2,"fridge":2,"bowl":0,"call":0},"cls":{"Fruit Box":2},"tenantCount":1,"primarySlot":1,"servedDays":["Mon","Tue","Wed","Thu","Fri"],"byday":{"Mon":2,"Tue":2,"Wed":2,"Thu":2,"Fri":1},"slots":{"Mon":[0,2,0,0],"Tue":[2,0,0,0],"Wed":[0,2,0,0],"Thu":[0,2,0,0],"Fri":[0,1,0,0]},"weekDrops":9,"daysServed":5,"avgOrderValue":48.0,"weekValue":432.0},{"addr":"593-595 Blackburn Road","suburb":"Notting Hill","pc":3168,"route":"EAST","day":"Wednesday","drops":2,"tenants":["Notting Hill & MCIU Tea Club"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1,"Fruit Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":2,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,2,0,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":2,"daysServed":1,"avgOrderValue":40.0,"weekValue":80.0},{"addr":"55-57 Ricketts Road","suburb":"Mount Waverley","pc":3149,"route":"EAST","day":"Wednesday","drops":2,"tenants":["DHL Express (Australia) Pty Ltd"],"levels":[],"flags":{"pass":2,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1,"Fruit Box":1},"tenantCount":1,"primarySlot":3,"servedDays":["Tue","Wed","Thu"],"byday":{"Mon":0,"Tue":2,"Wed":2,"Thu":3,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,2,0],"Wed":[0,0,0,2],"Thu":[0,0,0,3],"Fri":[0,0,0,0]},"weekDrops":7,"daysServed":3,"avgOrderValue":40.0,"weekValue":280.0},{"addr":"1406-1424 Dandenong Road","suburb":"Chadstone","pc":3148,"route":"EAST","day":"Wednesday","drops":2,"tenants":["Chadstone Ford","Chadstone Hyundai"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":2},"tenantCount":2,"primarySlot":2,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":2,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,2,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":2,"daysServed":1,"avgOrderValue":32.0,"weekValue":64.0},{"addr":"16 -26 Dunlop Road","suburb":"Mulgrave","pc":3170,"route":"EAST","day":"Wednesday","drops":2,"tenants":["Crown Equipment"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Fruit Box":1,"Milk Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Mon","Wed","Fri"],"byday":{"Mon":1,"Tue":0,"Wed":2,"Thu":0,"Fri":2},"slots":{"Mon":[1,0,0,0],"Tue":[0,0,0,0],"Wed":[2,0,0,0],"Thu":[0,0,0,0],"Fri":[0,0,2,0]},"weekDrops":5,"daysServed":3,"avgOrderValue":40.0,"weekValue":200.0},{"addr":"1 Cochranes Road","suburb":"Moorabbin","pc":3189,"route":"EAST","day":"Wednesday","drops":2,"tenants":["EFM Logistics Services Group Pty Ltd","Prestige Inhome Care"],"levels":["Ground","Level 1"],"flags":{"pass":1,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Fruit Box":2},"tenantCount":2,"primarySlot":3,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":2,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,0,2],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":2,"daysServed":1,"avgOrderValue":48.0,"weekValue":96.0},{"addr":"13-19 Dunlop Road","suburb":"Mulgrave","pc":3170,"route":"EAST","day":"Wednesday","drops":2,"tenants":["ECOLAB PTE LTD","Winc - Ecolab"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1,"Fruit Box":1},"tenantCount":2,"primarySlot":2,"servedDays":["Mon","Wed","Fri"],"byday":{"Mon":2,"Tue":0,"Wed":2,"Thu":0,"Fri":2},"slots":{"Mon":[0,0,2,0],"Tue":[0,0,0,0],"Wed":[0,0,2,0],"Thu":[0,0,0,0],"Fri":[0,0,2,0]},"weekDrops":6,"daysServed":3,"avgOrderValue":40.0,"weekValue":240.0},{"addr":"352 Wellington Road","suburb":"Mulgrave","pc":3170,"route":"EAST","day":"Wednesday","drops":2,"tenants":["Calvary Community Care"],"levels":["Level 2"],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1,"Fruit Box":1},"tenantCount":1,"primarySlot":3,"servedDays":["Mon","Wed","Fri"],"byday":{"Mon":2,"Tue":0,"Wed":2,"Thu":0,"Fri":3},"slots":{"Mon":[0,0,2,0],"Tue":[0,0,0,0],"Wed":[0,0,0,2],"Thu":[0,0,0,0],"Fri":[0,0,3,0]},"weekDrops":7,"daysServed":3,"avgOrderValue":40.0,"weekValue":280.0},{"addr":"649 Springvale Road","suburb":"Mulgrave","pc":3170,"route":"EAST","day":"Wednesday","drops":2,"tenants":["Tesla Motors Australia Pty Ltd - VIC"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1,"Fruit Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Tue","Wed","Thu"],"byday":{"Mon":0,"Tue":1,"Wed":2,"Thu":1,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,1,0,0],"Wed":[0,2,0,0],"Thu":[0,1,0,0],"Fri":[0,0,0,0]},"weekDrops":4,"daysServed":3,"avgOrderValue":40.0,"weekValue":160.0},{"addr":"294 Ferntree Gully Road","suburb":"Notting Hill","pc":3168,"route":"EAST","day":"Wednesday","drops":2,"tenants":["FAW - MCC Melbourne Pty Ltd","FAW - MCC Melbourne Pty Ltd (Milk)"],"levels":[],"flags":{"pass":2,"dock":0,"lift":0,"fridge":1,"bowl":0,"call":1},"cls":{"Fruit Box":1,"Milk Box":1},"tenantCount":2,"primarySlot":1,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":2,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,2,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":2,"daysServed":1,"avgOrderValue":40.0,"weekValue":80.0},{"addr":"215 Spring Street","suburb":"Melbourne","pc":3000,"route":"CBD 2","day":"Wednesday","drops":1,"tenants":["Worksafe Victoria"],"levels":["Level 2"],"flags":{"pass":1,"dock":0,"lift":1,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Mon","Wed","Thu","Fri"],"byday":{"Mon":1,"Tue":0,"Wed":1,"Thu":1,"Fri":1},"slots":{"Mon":[0,1,0,0],"Tue":[0,0,0,0],"Wed":[1,0,0,0],"Thu":[0,1,0,0],"Fri":[0,1,0,0]},"weekDrops":4,"daysServed":4,"avgOrderValue":32.0,"weekValue":128.0},{"addr":"60 Batman Street","suburb":"West Melbourne","pc":3003,"route":"CBD 2","day":"Wednesday","drops":1,"tenants":["COS - Fire Rescue Victoria"],"levels":[],"flags":{"pass":1,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":1},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Mon","Tue","Wed","Thu","Fri"],"byday":{"Mon":1,"Tue":1,"Wed":1,"Thu":1,"Fri":1},"slots":{"Mon":[0,1,0,0],"Tue":[0,1,0,0],"Wed":[0,1,0,0],"Thu":[0,1,0,0],"Fri":[0,1,0,0]},"weekDrops":5,"daysServed":5,"avgOrderValue":32.0,"weekValue":160.0},{"addr":"8 Nexus Ct","suburb":"Mulgrave","pc":3170,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Carrier Australia Pty Ltd"],"levels":["Level 1"],"flags":{"pass":0,"dock":0,"lift":1,"fridge":1,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":3,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,0,1],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":32.0,"weekValue":32.0},{"addr":"120 South Road","suburb":"Brighton East","pc":3187,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Haileybury Castlefield"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Fruit Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,1,0,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":48.0,"weekValue":48.0},{"addr":"2 Clayton Road","suburb":"Notting Hill","pc":3168,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Programmed Property Services"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Wed","Thu"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":1,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,1,0,0],"Thu":[0,0,1,0],"Fri":[0,0,0,0]},"weekDrops":2,"daysServed":2,"avgOrderValue":32.0,"weekValue":64.0},{"addr":"4 Aristoc Road","suburb":"Glen Waverley","pc":3150,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Gunn & Taylor (Aust) Pty Ltd"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":2,"servedDays":["Mon","Wed","Fri"],"byday":{"Mon":1,"Tue":0,"Wed":1,"Thu":0,"Fri":1},"slots":{"Mon":[0,0,0,1],"Tue":[0,0,0,0],"Wed":[0,0,1,0],"Thu":[0,0,0,0],"Fri":[0,0,1,0]},"weekDrops":3,"daysServed":3,"avgOrderValue":32.0,"weekValue":96.0},{"addr":"388 Springvale Road","suburb":"Glen Waverley","pc":3150,"route":"EAST","day":"Wednesday","drops":1,"tenants":["InvoCare Australia Pty Limited"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":2,"servedDays":["Tue","Wed","Thu"],"byday":{"Mon":0,"Tue":1,"Wed":1,"Thu":1,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,1,0,0],"Wed":[0,0,1,0],"Thu":[0,0,1,0],"Fri":[0,0,0,0]},"weekDrops":3,"daysServed":3,"avgOrderValue":32.0,"weekValue":96.0},{"addr":"14-16 Kylie Place","suburb":"Cheltenham","pc":3192,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Corvina"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":3,"servedDays":["Mon","Wed","Fri"],"byday":{"Mon":1,"Tue":0,"Wed":1,"Thu":0,"Fri":1},"slots":{"Mon":[0,0,0,1],"Tue":[0,0,0,0],"Wed":[0,0,0,1],"Thu":[0,0,0,0],"Fri":[0,0,0,1]},"weekDrops":3,"daysServed":3,"avgOrderValue":32.0,"weekValue":96.0},{"addr":"45 Keys Road","suburb":"Moorabbin","pc":3189,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Coca-Cola Europacific Partners"],"levels":[],"flags":{"pass":1,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":1},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":2,"servedDays":["Mon","Wed","Fri"],"byday":{"Mon":1,"Tue":0,"Wed":1,"Thu":0,"Fri":1},"slots":{"Mon":[0,0,1,0],"Tue":[0,0,0,0],"Wed":[0,0,1,0],"Thu":[0,0,0,0],"Fri":[0,0,1,0]},"weekDrops":3,"daysServed":3,"avgOrderValue":32.0,"weekValue":96.0},{"addr":"532 Clayton Road","suburb":"Clayton","pc":3168,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Monde Nissin (Australia) Pty Ltd trading as Black Swan Foods"],"levels":[],"flags":{"pass":0,"dock":1,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":2,"servedDays":["Wed","Fri"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":1},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,1,0],"Thu":[0,0,0,0],"Fri":[0,0,0,1]},"weekDrops":2,"daysServed":2,"avgOrderValue":32.0,"weekValue":64.0},{"addr":"1 Stamford Road","suburb":"Oakleigh","pc":3166,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Andi-Co Australia Pty Ltd"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Fruit Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Mon","Wed","Fri"],"byday":{"Mon":1,"Tue":0,"Wed":1,"Thu":0,"Fri":1},"slots":{"Mon":[0,1,0,0],"Tue":[0,0,0,0],"Wed":[0,0,1,0],"Thu":[0,0,0,0],"Fri":[0,1,0,0]},"weekDrops":3,"daysServed":3,"avgOrderValue":48.0,"weekValue":144.0},{"addr":"30 - 32 Westall Road","suburb":"Springvale","pc":3171,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Essity Australasia Pty Ltd"],"levels":[],"flags":{"pass":1,"dock":0,"lift":0,"fridge":1,"bowl":0,"call":1},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Mon","Wed","Fri"],"byday":{"Mon":1,"Tue":0,"Wed":1,"Thu":0,"Fri":1},"slots":{"Mon":[0,1,0,0],"Tue":[0,0,0,0],"Wed":[0,1,0,0],"Thu":[0,0,0,0],"Fri":[0,1,0,0]},"weekDrops":3,"daysServed":3,"avgOrderValue":32.0,"weekValue":96.0},{"addr":"769 Springvale Road","suburb":"Mulgrave","pc":3170,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Mercedes-Benz Berwick"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":2,"servedDays":["Wed","Fri"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":1},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,1,0],"Thu":[0,0,0,0],"Fri":[0,0,0,1]},"weekDrops":2,"daysServed":2,"avgOrderValue":32.0,"weekValue":64.0},{"addr":"518 Springvale Road","suburb":"Springvale","pc":3171,"route":"EAST","day":"Wednesday","drops":1,"tenants":["COS - Fire Rescue Victoria"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":1},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":3,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,1,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":32.0,"weekValue":32.0},{"addr":"809 Springvale road","suburb":"Mulgrave","pc":3170,"route":"EAST","day":"Wednesday","drops":1,"tenants":["PENFOLD"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":3,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,0,1],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":32.0,"weekValue":32.0},{"addr":"27-31 Wright Street","suburb":"Clayton","pc":3168,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Hudson Institute of Medical Research"],"levels":["Level 1"],"flags":{"pass":1,"dock":0,"lift":0,"fridge":1,"bowl":0,"call":1},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Mon","Wed","Fri"],"byday":{"Mon":1,"Tue":0,"Wed":1,"Thu":0,"Fri":1},"slots":{"Mon":[0,0,1,0],"Tue":[0,0,0,0],"Wed":[0,1,0,0],"Thu":[0,0,0,0],"Fri":[0,1,0,0]},"weekDrops":3,"daysServed":3,"avgOrderValue":32.0,"weekValue":96.0},{"addr":"6/28 Ricketts Road","suburb":"Mount Waverley","pc":3149,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Castle Electronics (Aust) Pty Ltd"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,1,0,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":32.0,"weekValue":32.0},{"addr":"116 Fairbank Road","suburb":"Clayton South","pc":3169,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Annex Foods Pty Ltd ATF Annex Unit Trust"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,1,0,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":32.0,"weekValue":32.0},{"addr":"24 McDonalds Lane","suburb":"Mulgrave","pc":3170,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Daimler Truck and Bus Australia Pacific Pty Ltd"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":2,"servedDays":["Mon","Wed"],"byday":{"Mon":1,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,1,0],"Tue":[0,0,0,0],"Wed":[0,1,0,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":2,"daysServed":2,"avgOrderValue":32.0,"weekValue":64.0},{"addr":"321 Ferntree Gully Road","suburb":"Mount Waverley","pc":3149,"route":"EAST","day":"Wednesday","drops":1,"tenants":["I-MED Radiology Network Limited"],"levels":["Level 2"],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":3,"servedDays":["Tue","Wed","Thu"],"byday":{"Mon":0,"Tue":1,"Wed":1,"Thu":1,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,1],"Wed":[0,0,0,1],"Thu":[0,0,0,1],"Fri":[0,0,0,0]},"weekDrops":3,"daysServed":3,"avgOrderValue":32.0,"weekValue":96.0},{"addr":"54 Clayton Road","suburb":"Clayton","pc":3168,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Service Stream Communications Pty Ltd"],"levels":[],"flags":{"pass":1,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,1,0,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":32.0,"weekValue":32.0},{"addr":"272 Wickham Road","suburb":"Moorabbin","pc":3189,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Reliance Worldwide Corporation (Aust.) Pty Ltd"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":2,"servedDays":["Mon","Wed","Fri"],"byday":{"Mon":1,"Tue":0,"Wed":1,"Thu":0,"Fri":1},"slots":{"Mon":[0,0,1,0],"Tue":[0,0,0,0],"Wed":[0,0,1,0],"Thu":[0,0,0,0],"Fri":[0,0,1,0]},"weekDrops":3,"daysServed":3,"avgOrderValue":32.0,"weekValue":96.0},{"addr":"190 - 192 Atherton Road","suburb":"Oakleigh","pc":3166,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Chadstone Hyundai"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,1,0,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":32.0,"weekValue":32.0},{"addr":"37 Dunlop Road","suburb":"Mulgrave","pc":3170,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Worksafe Victoria"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":3,"servedDays":["Tue","Wed","Thu"],"byday":{"Mon":0,"Tue":1,"Wed":1,"Thu":1,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,1,0],"Wed":[0,0,0,1],"Thu":[0,0,0,1],"Fri":[0,0,0,0]},"weekDrops":3,"daysServed":3,"avgOrderValue":32.0,"weekValue":96.0},{"addr":"32 Ricketts Road","suburb":"Mount Waverley","pc":3149,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Tissupath Pathology"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":1},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":3,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,1,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":32.0,"weekValue":32.0},{"addr":"1320 Malvern Road","suburb":"Malvern","pc":3144,"route":"EAST","day":"Wednesday","drops":1,"tenants":["GAZ MAN Pty Ltd"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Fruit Box":1},"tenantCount":1,"primarySlot":2,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,1,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":48.0,"weekValue":48.0},{"addr":"2 Nursery Avenue","suburb":"Clayton South","pc":3169,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Walkinshaw Andretti United"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":2,"servedDays":["Mon","Wed","Fri"],"byday":{"Mon":1,"Tue":0,"Wed":1,"Thu":0,"Fri":1},"slots":{"Mon":[0,0,1,0],"Tue":[0,0,0,0],"Wed":[0,0,1,0],"Thu":[0,0,0,0],"Fri":[0,0,1,0]},"weekDrops":3,"daysServed":3,"avgOrderValue":32.0,"weekValue":96.0},{"addr":"541 Blackburn Road","suburb":"Mount Waverley","pc":3149,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Evident Australia Pty Ltd - VIC"],"levels":["Level 2"],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Fruit Box":1},"tenantCount":1,"primarySlot":3,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,0,1],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":48.0,"weekValue":48.0},{"addr":"635 Waverley Road","suburb":"Glen Waverley","pc":3150,"route":"EAST","day":"Wednesday","drops":1,"tenants":["COS - United Energy"],"levels":[],"flags":{"pass":1,"dock":0,"lift":0,"fridge":1,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,1,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":32.0,"weekValue":32.0},{"addr":"2 - 4 Emily Street","suburb":"Carnegie","pc":3163,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Detector Inspector Pty Ltd"],"levels":[],"flags":{"pass":1,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Fruit Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,1,0,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":48.0,"weekValue":48.0},{"addr":"C1/192 Burwood Road","suburb":"Hawthorn","pc":3122,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Saab Australia Pty Ltd"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Fruit Box":1},"tenantCount":1,"primarySlot":2,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,1,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":48.0,"weekValue":48.0},{"addr":"28-32  Kingsway","suburb":"Glen Waverley","pc":3150,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Commonwealth Bank Of Australia"],"levels":["Level 1"],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[1,0,0,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":32.0,"weekValue":32.0},{"addr":"9 Arco Lane","suburb":"Heatherton","pc":3202,"route":"EAST","day":"Wednesday","drops":1,"tenants":["FAW - STERIS AUSTRALIA"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Fruit Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,1,0,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":48.0,"weekValue":48.0},{"addr":"9 Chifley Drive","suburb":"Moorabbin","pc":3189,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Amer Sports"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Fruit Box":1},"tenantCount":1,"primarySlot":2,"servedDays":["Wed","Fri"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":1},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,0,1],"Thu":[0,0,0,0],"Fri":[0,0,1,0]},"weekDrops":2,"daysServed":2,"avgOrderValue":48.0,"weekValue":96.0},{"addr":"657 Springvale Road","suburb":"Mulgrave","pc":3170,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Rinoldi Pasta Pty Ltd"],"levels":[],"flags":{"pass":1,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":3,"servedDays":["Mon","Wed","Fri"],"byday":{"Mon":1,"Tue":0,"Wed":1,"Thu":0,"Fri":1},"slots":{"Mon":[0,0,0,1],"Tue":[0,0,0,0],"Wed":[0,0,0,1],"Thu":[0,0,0,0],"Fri":[0,0,0,1]},"weekDrops":3,"daysServed":3,"avgOrderValue":32.0,"weekValue":96.0},{"addr":"21 McDonalds Lane","suburb":"Mulgrave","pc":3170,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Allison Monkhouse Funerals"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":2,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,1,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":32.0,"weekValue":32.0},{"addr":"5 Chifley Drive","suburb":"Moorabbin Airport","pc":3194,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Visy Pet Pty Ltd"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":1},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":2,"servedDays":["Wed","Thu"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":1,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,1,0],"Thu":[0,1,0,0],"Fri":[0,0,0,0]},"weekDrops":2,"daysServed":2,"avgOrderValue":32.0,"weekValue":64.0},{"addr":"18-20 Graham Road","suburb":"Clayton South","pc":3169,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Start Training"],"levels":[],"flags":{"pass":1,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":2,"servedDays":["Tue","Wed","Thu"],"byday":{"Mon":0,"Tue":1,"Wed":1,"Thu":1,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,1,0],"Wed":[0,0,1,0],"Thu":[0,0,1,0],"Fri":[0,0,0,0]},"weekDrops":3,"daysServed":3,"avgOrderValue":32.0,"weekValue":96.0},{"addr":"10 Peters Ave","suburb":"Mulgrave","pc":3170,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Sheppard Cycles"],"levels":[],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":0},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Mon","Wed","Fri"],"byday":{"Mon":1,"Tue":0,"Wed":1,"Thu":0,"Fri":1},"slots":{"Mon":[0,1,0,0],"Tue":[0,0,0,0],"Wed":[0,1,0,0],"Thu":[0,0,0,0],"Fri":[0,1,0,0]},"weekDrops":3,"daysServed":3,"avgOrderValue":32.0,"weekValue":96.0},{"addr":"300 Wellington Road","suburb":"Mulgrave","pc":3170,"route":"EAST","day":"Wednesday","drops":1,"tenants":["Sheppard Cycles"],"levels":[],"flags":{"pass":1,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":1},"cls":{"Milk Box":1},"tenantCount":1,"primarySlot":1,"servedDays":["Mon","Wed"],"byday":{"Mon":1,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,1,0,0],"Tue":[0,0,0,0],"Wed":[0,1,0,0],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":2,"daysServed":2,"avgOrderValue":32.0,"weekValue":64.0},{"addr":"2 Ferntree Place","suburb":"Notting Hill","pc":3168,"route":"EAST","day":"Wednesday","drops":1,"tenants":["FAW - Fujitsu General Australia"],"levels":["Ground"],"flags":{"pass":0,"dock":0,"lift":0,"fridge":0,"bowl":0,"call":1},"cls":{"Fruit Box":1},"tenantCount":1,"primarySlot":3,"servedDays":["Wed"],"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"slots":{"Mon":[0,0,0,0],"Tue":[0,0,0,0],"Wed":[0,0,0,1],"Thu":[0,0,0,0],"Fri":[0,0,0,0]},"weekDrops":1,"daysServed":1,"avgOrderValue":48.0,"weekValue":48.0}],"runday":{"CBD 2":{"Mon":{"stops":129,"cap":135,"util":95.6,"spare":6},"Tue":{"stops":50,"cap":135,"util":37.0,"spare":85},"Wed":{"stops":115,"cap":135,"util":85.2,"spare":20},"Thu":{"stops":119,"cap":135,"util":88.1,"spare":16},"Fri":{"stops":89,"cap":135,"util":65.9,"spare":46},"slots":{"Mon":[80,47,2,0],"Tue":[17,14,19,0],"Wed":[76,31,8,0],"Thu":[68,45,6,0],"Fri":[37,46,6,0]},"slotCap":33},"EAST":{"Mon":{"stops":25,"cap":95,"util":26.3,"spare":70},"Tue":{"stops":10,"cap":95,"util":10.5,"spare":85},"Wed":{"stops":76,"cap":95,"util":80.0,"spare":19},"Thu":{"stops":13,"cap":95,"util":13.7,"spare":82},"Fri":{"stops":28,"cap":95,"util":29.5,"spare":67},"slots":{"Mon":[1,6,12,6],"Tue":[0,5,4,1],"Wed":[6,20,30,20],"Thu":[0,5,3,5],"Fri":[0,7,17,4]},"slotCap":23}},"subs":[{"suburb":"Melbourne","route":"CBD 2","addr":12,"drops":497,"value":21222.77,"byday":{"Mon":128,"Tue":49,"Wed":114,"Thu":118,"Fri":88},"dpa":41.42,"vps":42.7,"lat":-37.8136,"lon":144.9631},{"suburb":"Mulgrave","route":"EAST","addr":14,"drops":45,"value":1680.0,"byday":{"Mon":9,"Tue":2,"Wed":22,"Thu":2,"Fri":10},"dpa":3.21,"vps":37.33,"lat":-37.92,"lon":145.17},{"suburb":"Mount Waverley","route":"EAST","addr":6,"drops":25,"value":920.0,"byday":{"Mon":3,"Tue":3,"Wed":10,"Thu":4,"Fri":5},"dpa":4.17,"vps":36.8,"lat":-37.875,"lon":145.129},{"suburb":"Clayton","route":"EAST","addr":4,"drops":15,"value":576.0,"byday":{"Mon":1,"Tue":3,"Wed":6,"Thu":3,"Fri":2},"dpa":3.75,"vps":38.4,"lat":-37.924,"lon":145.12},{"suburb":"Cheltenham","route":"EAST","addr":2,"drops":11,"value":437.33,"byday":{"Mon":3,"Tue":0,"Wed":4,"Thu":0,"Fri":4},"dpa":5.5,"vps":39.76,"lat":-37.965,"lon":145.055},{"suburb":"Moorabbin","route":"EAST","addr":4,"drops":10,"value":384.0,"byday":{"Mon":2,"Tue":0,"Wed":5,"Thu":0,"Fri":3},"dpa":2.5,"vps":38.4,"lat":-37.94,"lon":145.04},{"suburb":"Glen Waverley","route":"EAST","addr":4,"drops":8,"value":256.0,"byday":{"Mon":1,"Tue":1,"Wed":4,"Thu":1,"Fri":1},"dpa":2.0,"vps":32.0,"lat":-37.88,"lon":145.165},{"suburb":"Oakleigh South","route":"EAST","addr":1,"drops":7,"value":280.0,"byday":{"Mon":3,"Tue":0,"Wed":4,"Thu":0,"Fri":0},"dpa":7.0,"vps":40.0,"lat":-37.92,"lon":145.09},{"suburb":"Notting Hill","route":"EAST","addr":4,"drops":7,"value":272.0,"byday":{"Mon":0,"Tue":0,"Wed":6,"Thu":1,"Fri":0},"dpa":1.75,"vps":38.86,"lat":-37.91,"lon":145.13},{"suburb":"Clayton South","route":"EAST","addr":3,"drops":7,"value":224.0,"byday":{"Mon":1,"Tue":1,"Wed":3,"Thu":1,"Fri":1},"dpa":2.33,"vps":32.0,"lat":-37.935,"lon":145.115},{"suburb":"West Melbourne","route":"CBD 2","addr":1,"drops":5,"value":160.0,"byday":{"Mon":1,"Tue":1,"Wed":1,"Thu":1,"Fri":1},"dpa":5.0,"vps":32.0,"lat":-37.808,"lon":144.94},{"suburb":"Oakleigh","route":"EAST","addr":2,"drops":4,"value":176.0,"byday":{"Mon":1,"Tue":0,"Wed":2,"Thu":0,"Fri":1},"dpa":2.0,"vps":44.0,"lat":-37.899,"lon":145.088},{"suburb":"Springvale","route":"EAST","addr":2,"drops":4,"value":128.0,"byday":{"Mon":1,"Tue":0,"Wed":2,"Thu":0,"Fri":1},"dpa":2.0,"vps":32.0,"lat":-37.95,"lon":145.152},{"suburb":"Chadstone","route":"EAST","addr":1,"drops":2,"value":64.0,"byday":{"Mon":0,"Tue":0,"Wed":2,"Thu":0,"Fri":0},"dpa":2.0,"vps":32.0,"lat":-37.888,"lon":145.085},{"suburb":"Moorabbin Airport","route":"EAST","addr":1,"drops":2,"value":64.0,"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":1,"Fri":0},"dpa":2.0,"vps":32.0,"lat":-37.976,"lon":145.102},{"suburb":"Brighton East","route":"EAST","addr":1,"drops":1,"value":48.0,"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"dpa":1.0,"vps":48.0,"lat":-37.915,"lon":145.01},{"suburb":"Malvern","route":"EAST","addr":1,"drops":1,"value":48.0,"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"dpa":1.0,"vps":48.0,"lat":-37.858,"lon":145.028},{"suburb":"Carnegie","route":"EAST","addr":1,"drops":1,"value":48.0,"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"dpa":1.0,"vps":48.0,"lat":-37.888,"lon":145.058},{"suburb":"Hawthorn","route":"EAST","addr":1,"drops":1,"value":48.0,"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"dpa":1.0,"vps":48.0,"lat":-37.822,"lon":145.035},{"suburb":"Heatherton","route":"EAST","addr":1,"drops":1,"value":48.0,"byday":{"Mon":0,"Tue":0,"Wed":1,"Thu":0,"Fri":0},"dpa":1.0,"vps":48.0,"lat":-37.94,"lon":145.09}],"cap":{"CBD 2":135,"EAST":95},"price":{"Fruit Box":48.0,"Milk Box":32.0},"demo":["80 Collins Street","271 Spring Street"],"meta":{"totalWeekDrops":654,"totalWeekValue":27084.1,"addresses":66,"suburbs":20,"wedOrders":191}};
+(function(){
+"use strict";
+var $=function(i){return document.getElementById(i)};
+var DAYS=D.days, SLOTS=D.slots, B=D.buildings, RD=D.runday, SUBS=D.subs;
+var CORAL="#D85840", CORAL_L="#EFA192", INK="#202838", LINE="#E8EBEE", MUT="#7C8791";
+var st={hub:"All hubs",run:"All runs",day:"All days",typ:"All types",sub:"All suburbs"};
+var sel=B.filter(function(b){return b.addr==="80 Collins Street"})[0]||B[0];
+
+function esc(s){return String(s).replace(/[&<>]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;"}[c]})}
+function money(n){return "$"+Math.round(n).toLocaleString()}
+function card(title,desc,body){
+  return '<div class="card"><div class="ch"><div class="row"><span class="t">'+title+'</span><span class="kebab">&#8942;</span></div>'
+    +(desc?'<p class="d">'+desc+'</p>':'')+'</div><div class="cb">'+body+'</div></div>';
+}
+function kpi(v,label,desc,ico,ink){
+  return '<div class="card kpi"><div class="ch"><div class="row"><span class="t">'+label+'</span><span class="kebab">&#8942;</span></div>'
+    +'<p class="d">'+desc+'</p></div>'
+    +'<div class="cb">'+(ico?'<span class="ico">'+ico+'</span>':'')+'<div class="v'+(ink?' ink':'')+'">'+v+'</div></div></div>';
+}
+var IC={
+ cal:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
+ box:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><path d="M3.27 6.96L12 12l8.73-5.04M12 22V12"/></svg>',
+ bld:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M8 10h.01M16 10h.01M8 14h.01M16 14h.01"/></svg>',
+ ppl:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/></svg>',
+ pin:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>',
+ gauge:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 12l4-4"/></svg>',
+ cash:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/></svg>',
+ map:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z"/><path d="M8 2v16M16 6v16"/></svg>',
+ pct:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M19 5L5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>'
+};
+
+/* ---------- charts ---------- */
+function barChart(items,opt){
+  opt=opt||{}; var W=opt.w||520,H=opt.h||200,PL=40,PB=28,PT=14,PR=10;
+  var max=Math.max.apply(null,items.map(function(d){return d.v}).concat([1])); max=Math.ceil(max*1.18);
+  var iw=(W-PL-PR)/items.length, bw=Math.min(52,iw*0.55), g='';
+  for(var t=0;t<=4;t++){var y=PT+(H-PT-PB)*(1-t/4);
+    g+='<line x1="'+PL+'" y1="'+y.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+y.toFixed(1)+'" stroke="'+LINE+'"/>'
+      +'<text x="'+(PL-7)+'" y="'+(y+3.5).toFixed(1)+'" text-anchor="end" font-size="10" fill="'+MUT+'">'+Math.round(max*t/4)+'</text>';}
+  items.forEach(function(d,i){
+    var h=(H-PT-PB)*(d.v/max), x=PL+iw*i+(iw-bw)/2, y=H-PB-h;
+    g+='<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(h,1.5).toFixed(1)+'" rx="3" fill="'+(d.c||CORAL)+'"><title>'+esc(d.l)+': '+d.v+'</title></rect>'
+      +'<text x="'+(x+bw/2).toFixed(1)+'" y="'+(y-5).toFixed(1)+'" text-anchor="middle" font-size="11.5" font-weight="700" fill="'+INK+'">'+d.v+'</text>'
+      +'<text x="'+(PL+iw*i+iw/2).toFixed(1)+'" y="'+(H-9)+'" text-anchor="middle" font-size="11.5" font-weight="600" fill="'+INK+'">'+esc(d.l)+'</text>';
+  });
+  return '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block">'+g+'</svg>';
+}
+function utilChart(items,opt){
+  opt=opt||{}; var W=opt.w||520,H=opt.h||200,PL=40,PB=28,PT=16,PR=10,g='';
+  for(var t=0;t<=4;t++){var y=PT+(H-PT-PB)*(1-t/4);
+    g+='<line x1="'+PL+'" y1="'+y.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+y.toFixed(1)+'" stroke="'+LINE+'"/>'
+      +'<text x="'+(PL-7)+'" y="'+(y+3.5).toFixed(1)+'" text-anchor="end" font-size="10" fill="'+MUT+'">'+(25*t)+'%</text>';}
+  var iw=(W-PL-PR)/items.length, bw=Math.min(52,iw*0.55);
+  items.forEach(function(d,i){
+    var h=(H-PT-PB)*(Math.min(d.v,100)/100), x=PL+iw*i+(iw-bw)/2, y=H-PB-h;
+    var c=d.v>=85?CORAL:(d.v>=70?"#E9A08F":"#93B3A6");
+    g+='<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(h,1.5).toFixed(1)+'" rx="3" fill="'+c+'"><title>'+esc(d.l)+': '+d.v+'% used, '+d.spare+' stops spare</title></rect>'
+      +'<text x="'+(x+bw/2).toFixed(1)+'" y="'+(y-5).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="700" fill="'+INK+'">'+d.v+'%</text>'
+      +'<text x="'+(x+bw/2).toFixed(1)+'" y="'+(y+15).toFixed(1)+'" text-anchor="middle" font-size="10" fill="'+(h>26?"#fff":MUT)+'">'+d.spare+' free</text>'
+      +'<text x="'+(PL+iw*i+iw/2).toFixed(1)+'" y="'+(H-9)+'" text-anchor="middle" font-size="11.5" font-weight="600" fill="'+INK+'">'+esc(d.l)+'</text>';
+  });
+  return '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block">'+g+'</svg>';
+}
+function heat(rows,cols,vals,opt){
+  opt=opt||{}; var cw=opt.cw||62,rh=opt.rh||26,LB=opt.lb||120,TH=22;
+  var W=LB+cols.length*cw+10,H=TH+rows.length*rh+6,max=1;
+  vals.forEach(function(r){r.forEach(function(v){if(v>max)max=v})});
+  var g='';
+  cols.forEach(function(c,j){g+='<text x="'+(LB+cw*j+cw/2)+'" y="14" text-anchor="middle" font-size="10.5" font-weight="700" fill="'+MUT+'">'+esc(c)+'</text>'});
+  rows.forEach(function(r,i){
+    g+='<text x="'+(LB-8)+'" y="'+(TH+rh*i+rh/2+4)+'" text-anchor="end" font-size="11" fill="'+INK+'">'+esc(r)+'</text>';
+    cols.forEach(function(c,j){
+      var v=vals[i][j],a=v/max;
+      var fill=v===0?"#F4F6F7":"rgba(216,88,64,"+(0.10+a*0.88).toFixed(3)+")";
+      g+='<rect x="'+(LB+cw*j+2)+'" y="'+(TH+rh*i+2)+'" width="'+(cw-4)+'" height="'+(rh-4)+'" rx="3" fill="'+fill+'"><title>'+esc(r)+' · '+esc(c)+': '+v+'</title></rect>';
+      if(v>0)g+='<text x="'+(LB+cw*j+cw/2)+'" y="'+(TH+rh*i+rh/2+4)+'" text-anchor="middle" font-size="10.5" font-weight="700" fill="'+(a>0.55?"#fff":INK)+'">'+v+'</text>';
+    });
+  });
+  return '<div style="overflow-x:auto"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;min-width:'+Math.min(W,540)+'px;height:auto;display:block">'+g+'</svg></div>';
+}
+function hbars(items,opt){
+  opt=opt||{}; var LB=opt.lb||130,W=opt.w||520,rh=opt.rh||24,H=items.length*rh+8;
+  var max=Math.max.apply(null,items.map(function(d){return d.v}).concat([1])),g='';
+  items.forEach(function(d,i){
+    var w=(W-LB-58)*(d.v/max),y=i*rh+5;
+    g+='<text x="'+(LB-8)+'" y="'+(y+13)+'" text-anchor="end" font-size="11.5" fill="'+INK+'">'+esc(d.l)+'</text>'
+      +'<rect x="'+LB+'" y="'+(y+3)+'" width="'+Math.max(w,2).toFixed(1)+'" height="13" rx="3" fill="'+(d.c||CORAL)+'"><title>'+esc(d.l)+': '+esc(d.t||d.v)+'</title></rect>'
+      +'<text x="'+(LB+Math.max(w,2)+7).toFixed(1)+'" y="'+(y+14)+'" font-size="11" font-weight="700" fill="'+INK+'">'+esc(d.t||d.v)+'</text>';
+  });
+  return '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block">'+g+'</svg>';
+}
+function pareto(items,opt){
+  opt=opt||{}; var W=opt.w||520,H=opt.h||250,PL=34,PB=58,PT=12,PR=36;
+  var tot=items.reduce(function(a,d){return a+d.v},0)||1;
+  var max=Math.max.apply(null,items.map(function(d){return d.v}));
+  var iw=(W-PL-PR)/items.length,bw=Math.min(24,iw*0.6),g='',cum=0,pts=[];
+  for(var t=0;t<=4;t++){var y=PT+(H-PT-PB)*(1-t/4);
+    g+='<line x1="'+PL+'" y1="'+y.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+y.toFixed(1)+'" stroke="'+LINE+'"/>'
+      +'<text x="'+(W-PR+6)+'" y="'+(y+3.5).toFixed(1)+'" font-size="10" fill="'+MUT+'">'+(25*t)+'%</text>';}
+  items.forEach(function(d,i){
+    var h=(H-PT-PB)*(d.v/max),x=PL+iw*i+(iw-bw)/2;
+    g+='<rect x="'+x.toFixed(1)+'" y="'+(H-PB-h).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(h,1).toFixed(1)+'" rx="2" fill="'+CORAL_L+'"><title>'+esc(d.l)+': '+d.v+'</title></rect>';
+    cum+=d.v; pts.push([PL+iw*i+iw/2,PT+(H-PT-PB)*(1-cum/tot)]);
+    if(i<9)g+='<text x="'+(PL+iw*i+iw/2).toFixed(1)+'" y="'+(H-PB+13)+'" text-anchor="end" font-size="10" fill="'+MUT+'" transform="rotate(-40 '+(PL+iw*i+iw/2).toFixed(1)+' '+(H-PB+13)+')">'+esc(d.l.slice(0,16))+'</text>';
+  });
+  g+='<polyline points="'+pts.map(function(p){return p[0].toFixed(1)+','+p[1].toFixed(1)}).join(" ")+'" fill="none" stroke="'+INK+'" stroke-width="2"/>';
+  pts.slice(0,6).forEach(function(p){g+='<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="3" fill="'+INK+'"/>'});
+  return '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block">'+g+'</svg>';
+}
+/* geographic bubble heat map — Melbourne metro */
+function geoMap(items,opt){
+  opt=opt||{}; var W=opt.w||560,H=opt.h||400,PAD=46;
+  var pts=items.filter(function(s){return s.lat!==null});
+  var lats=pts.map(function(s){return s.lat}),lons=pts.map(function(s){return s.lon});
+  var la0=Math.min.apply(null,lats),la1=Math.max.apply(null,lats);
+  var lo0=Math.min.apply(null,lons),lo1=Math.max.apply(null,lons);
+  var dLa=(la1-la0)||1, dLo=(lo1-lo0)||1;
+  function X(lon){return PAD+(W-PAD*2)*((lon-lo0)/dLo)}
+  function Y(lat){return PAD+(H-PAD*2)*(1-(lat-la0)/dLa)}
+  var max=Math.max.apply(null,pts.map(function(s){return s.drops}).concat([1]));
+  var g='';
+  /* subtle graticule */
+  for(var i=0;i<=4;i++){
+    var gx=PAD+(W-PAD*2)*i/4, gy=PAD+(H-PAD*2)*i/4;
+    g+='<line x1="'+gx.toFixed(1)+'" y1="'+PAD+'" x2="'+gx.toFixed(1)+'" y2="'+(H-PAD)+'" stroke="#EFF2F4"/>'
+      +'<line x1="'+PAD+'" y1="'+gy.toFixed(1)+'" x2="'+(W-PAD)+'" y2="'+gy.toFixed(1)+'" stroke="#EFF2F4"/>';
+  }
+  g+='<rect x="'+PAD+'" y="'+PAD+'" width="'+(W-PAD*2)+'" height="'+(H-PAD*2)+'" fill="none" stroke="#E3E8EB"/>';
+  g+='<text x="'+(PAD+4)+'" y="'+(PAD-8)+'" font-size="10" font-weight="700" fill="'+MUT+'">N ↑  Melbourne metro</text>';
+  g+='<text x="'+(W-PAD)+'" y="'+(H-PAD+16)+'" text-anchor="end" font-size="10" fill="'+MUT+'">→ East</text>';
+  pts.sort(function(a,b){return b.drops-a.drops});
+  pts.forEach(function(s){
+    var x=X(s.lon),y=Y(s.lat),a=s.drops/max,r=7+Math.sqrt(s.drops)*2.1;
+    g+='<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+r.toFixed(1)+'" fill="rgba(216,88,64,'+(0.20+a*0.62).toFixed(3)+')" stroke="#fff" stroke-width="1.4">'
+      +'<title>'+esc(s.suburb)+' — '+s.drops+' drops/wk · '+s.addr+' addresses · '+money(s.value)+'</title></circle>';
+    if(s.drops>=12) g+='<text x="'+x.toFixed(1)+'" y="'+(y+3.5).toFixed(1)+'" text-anchor="middle" font-size="10.5" font-weight="800" fill="#fff">'+s.drops+'</text>';
+  });
+  pts.slice(0,7).forEach(function(s){
+    var x=X(s.lon),y=Y(s.lat),r=7+Math.sqrt(s.drops)*2.1;
+    g+='<text x="'+x.toFixed(1)+'" y="'+(y-r-5).toFixed(1)+'" text-anchor="middle" font-size="10.5" font-weight="700" fill="'+INK+'">'+esc(s.suburb)+'</text>';
+  });
+  return '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block">'+g+'</svg>';
+}
+function tower(levels){
+  function n(s){s=String(s).toLowerCase();if(s.indexOf("basement")>=0)return -1;if(s.indexOf("ground")>=0)return 0;var m=s.match(/(\d+)/);return m?+m[1]:0}
+  function lab(v){return v===-1?"B":v===0?"G":"L"+v}
+  var nums=levels.map(n),mn=Math.min.apply(null,nums),mx=Math.max.apply(null,nums),span=mx-mn+1;
+  var srv={};nums.forEach(function(v){srv[v]=1});
+  var H=142,mk=4,g='';
+  for(var v=mn;v<=mx;v++){
+    var f=span>1?(v-mn)/(span-1):0.5,y=(1-f)*(H-mk);
+    g+='<rect x="0" y="'+y.toFixed(1)+'" width="14" height="'+mk+'" rx="2" fill="'+(srv[v]?CORAL:"#DFE4E8")+'"><title>'+lab(v)+(srv[v]?" — served":"")+'</title></rect>';
+  }
+  return '<div style="display:flex;gap:14px;align-items:flex-start">'
+    +'<div><div style="font-family:var(--mono);font-size:26px;font-weight:700;color:'+INK+';line-height:1">'+nums.length+'</div>'
+    +'<div style="font-size:11px;color:'+MUT+';font-weight:600;margin-top:3px">of '+span+' floors</div></div>'
+    +'<div style="display:flex;flex-direction:column;align-items:center;gap:3px">'
+    +'<span style="font-family:var(--mono);font-size:10px;color:'+MUT+'">'+lab(mx)+'</span>'
+    +'<svg width="14" height="'+H+'" style="display:block">'+g+'</svg>'
+    +'<span style="font-family:var(--mono);font-size:10px;color:'+MUT+'">'+lab(mn)+'</span></div></div>';
+}
+
+function pool(){
+  return B.filter(function(b){
+    if(st.run!=="All runs"&&b.route!==st.run)return false;
+    if(st.sub!=="All suburbs"&&b.suburb!==st.sub)return false;
+    if(st.typ!=="All types"&&!(b.cls[st.typ]>0))return false;
+    return true;
+  });
+}
+
+/* ---------------- SALES ---------------- */
+function renderSales(){
+  var b=sel, rd=RD[b.route];
+  /* CONSISTENT DAY SET: only the days this address is actually served */
+  var dset=b.servedDays.slice();
+  if(st.day!=="All days") dset=dset.filter(function(d){return d===st.day});
+  if(!dset.length) dset=b.servedDays.slice();
+
+  var wk=dset.reduce(function(a,d){return a+b.byday[d]},0);
+  var peak=Math.max.apply(null,dset.map(function(d){return rd[d].util}));
+  var h='';
+
+  h+='<div class="card" style="margin-bottom:14px"><div class="ahead">'
+    +'<span class="a">'+esc(b.addr)+'</span>'
+    +'<select id="addrSel">'+D.demo.concat(B.filter(function(x){return D.demo.indexOf(x.addr)<0}).slice(0,20).map(function(x){return x.addr}))
+      .map(function(a){return '<option'+(a===b.addr?' selected':'')+'>'+esc(a)+'</option>'}).join('')+'</select>'
+    +'</div></div>';
+
+  h+='<div class="grid g4" style="margin-bottom:14px">'
+    +kpi(b.daysServed+'<span style="font-size:15px;color:#B4BCC4">/5</span>','Delivery days per week',
+        'How many weekdays a van already reaches this address.',IC.cal)
+    +kpi(wk,'Drops per week','Delivery stops made here each week — one tenant can receive several.',IC.box)
+    +kpi(b.tenantCount,'Tenants on site','Distinct companies receiving deliveries in this building.',IC.ppl,true)
+    +kpi(b.levels.length||'—','Levels served','Floors reached from this single street-level stop.',IC.bld,true)
+    +'</div>';
+
+  h+='<div class="grid g2" style="margin-bottom:14px">'
+    +card('Boxes delivered by day',
+      'Boxes delivered to <b>'+esc(b.addr)+'</b> on each day it is serviced. Shows when this location is busiest.',
+      barChart(dset.map(function(d){return {l:d,v:b.byday[d]}}),{h:210}))
+    +card('Run capacity used by day',
+      'How full the entire <b>'+esc(b.route)+'</b> run is on those same days — capacity '+rd[dset[0]].cap+' stops. Red = 85%+ used.',
+      utilChart(dset.map(function(d){return {l:d,v:rd[d].util,spare:rd[d].spare}}),{h:210}))
+    +'</div>';
+
+  h+='<div class="grid g2" style="margin-bottom:14px">'
+    +card('Time slot pattern — this address',
+      'The 2-hour slot this address is serviced in on each day. One visit per day, so all boxes land in a single slot.',
+      heat(dset,SLOTS,dset.map(function(d){return b.slots[d]}),{cw:66,lb:52}))
+    +card('Time slot load — whole '+esc(b.route)+' run',
+      'All boxes across the run in the same slots. Slot capacity is about '+rd.slotCap+' stops.',
+      heat(dset,SLOTS,dset.map(function(d){return rd.slots[d]}),{cw:66,lb:52}))
+    +'</div>';
+
+  var mix=Object.keys(b.cls).map(function(k){return {l:k,v:b.cls[k],c:k.indexOf("Fruit")>=0?CORAL:"#8FA6B4"}});
+  var fname={pass:"Security pass",lift:"Lift access",dock:"Loading dock",fridge:"Fridge service",bowl:"Bowl service",call:"Call on arrival"};
+  var fl=Object.keys(b.flags).filter(function(k){return b.flags[k]>0}).map(function(k){return '<span class="chip c">'+fname[k]+' · '+b.flags[k]+'</span>'}).join('');
+  h+='<div class="grid g2">'
+    +card('Product mix','Split of Fruit vs Milk boxes delivered to this address.',hbars(mix,{lb:78,rh:26}))
+    +card('Levels served','Coral marks are floors receiving deliveries; grey are floors in the building with none — the upsell headroom.',
+      tower(b.levels.length?b.levels:["Ground"]))
+    +'</div>';
+
+  $("v-sales").innerHTML=h;
+  var as=$("addrSel");
+  if(as) as.addEventListener("change",function(){
+    var v=this.value;
+    var f=B.filter(function(x){return x.addr===v})[0];
+    if(f){sel=f;$("q").value=f.addr;renderSales();}
+  });
+}
+
+/* ---------------- MARKETING ---------------- */
+function renderMkt(){
+  var P=pool(), days=st.day==="All days"?DAYS:[st.day], h='';
+  var drops=P.reduce(function(a,b){return a+days.reduce(function(x,d){return x+b.byday[d]},0)},0);
+  var value=P.reduce(function(a,b){return a+b.avgOrderValue*days.reduce(function(x,d){return x+b.byday[d]},0)},0);
+  var addrs=P.filter(function(b){return days.some(function(d){return b.byday[d]>0})}).length;
+  var subSet={};P.forEach(function(b){subSet[b.suburb]=1});
+  var nSub=Object.keys(subSet).length;
+  var srt=P.map(function(b){return {l:b.addr,v:days.reduce(function(x,d){return x+b.byday[d]},0)}})
+           .filter(function(d){return d.v>0}).sort(function(a,c){return c.v-a.v});
+  var top5=srt.slice(0,5).reduce(function(a,d){return a+d.v},0);
+  var thin=srt.filter(function(d){return d.v<=2}).length;
+
+  h+='<div class="grid g5" style="margin-bottom:14px">'
+    +kpi(drops.toLocaleString(),'Boxes per week','Total boxes delivered across the selected network.',IC.box)
+    +kpi(addrs,'Addresses served','Distinct street addresses receiving at least one delivery.',IC.pin,true)
+    +kpi(nSub,'Suburbs covered','Geographic spread of the current selection.',IC.map,true)
+    +kpi((drops/(addrs||1)).toFixed(2),'Boxes per address','Delivery density — higher means more boxes per stop made.',IC.bld,true)
+    +kpi(Math.round(thin/(srt.length||1)*100)+'%','Thin addresses (≤2 drops/wk)','Share of addresses delivering very little — costly to serve.',IC.pct)
+    +'</div>';
+
+  var SS=SUBS.filter(function(s){
+    if(st.run!=="All runs"&&s.route!==st.run)return false;
+    if(st.sub!=="All suburbs"&&s.suburb!==st.sub)return false;
+    return true;
+  });
+
+  var ROUTECOL={"CBD 2":CORAL,"EAST":"#8FA6B4"};
+  h+='<div class="grid g21" style="margin-bottom:14px">'
+    +card('Delivery attempt frequency — suburb × day',
+      'How many boxes are attempted in each suburb on each weekday. Darker cells mean more activity; blank means no service that day.',
+      heat(SS.slice(0,14).map(function(s){return s.suburb}),DAYS,SS.slice(0,14).map(function(s){return DAYS.map(function(d){return s.byday[d]})}),{cw:64,lb:126,rh:25}))
+    +card('Box density by suburb — route-wise',
+      'Boxes delivered per address in each suburb, coloured by the run that serves it '
+      +'(<span style="color:'+CORAL+';font-weight:700">CBD 2</span> · <span style="color:#8FA6B4;font-weight:700">EAST</span>). '
+      +'Higher bars mean more boxes per stop made in that suburb.',
+      hbars(SS.slice(0,11).map(function(s){return {l:s.suburb,v:s.dpa,t:s.dpa+' /addr',c:ROUTECOL[s.route]||CORAL}}),{lb:120,rh:25}))
+    +'</div>';
+
+  var rr=D.routes;
+  h+='<div class="grid" style="grid-template-columns:1fr">'
+    +card('Product mix by run','Fruit versus Milk box counts on each run — a merchandising signal, not just a logistics one.',
+      hbars([].concat.apply([],rr.map(function(r){return [
+        {l:r.label+' · Fruit',v:r.cls["Fruit Box"]||0,c:CORAL},
+        {l:r.label+' · Milk', v:r.cls["Milk Box"]||0, c:"#8FA6B4"}]})),{lb:120,rh:26,w:900}))
+    +'</div>';
+
+  $("v-mkt").innerHTML=h;
+}
+
+/* ---------------- filters ---------------- */
+function opts(el,arr,cur){el.innerHTML=arr.map(function(o){return '<option'+(o===cur?' selected':'')+'>'+esc(o)+'</option>'}).join('')}
+opts($("fHub"),["All hubs"].concat(D.routes.map(function(r){return r.hub}).filter(function(v,i,a){return a.indexOf(v)===i})),st.hub);
+opts($("fRun"),["All runs"].concat(D.routes.map(function(r){return r.label})),st.run);
+opts($("fDay"),["All days"].concat(DAYS),st.day);
+opts($("fTyp"),["All types","Fruit Box","Milk Box"],st.typ);
+opts($("fSub"),["All suburbs"].concat(SUBS.map(function(s){return s.suburb})),st.sub);
+function bind(id,k){$(id).addEventListener("change",function(){st[k]=this.value;countF();renderAll()})}
+bind("fHub","hub");bind("fRun","run");bind("fDay","day");bind("fTyp","typ");bind("fSub","sub");
+Array.prototype.forEach.call(document.querySelectorAll(".tog"),function(t){t.addEventListener("click",function(){t.classList.toggle("on")})});
+function countF(){
+  var a=0;if(st.hub!=="All hubs")a++;if(st.run!=="All runs")a++;if(st.day!=="All days")a++;
+  if(st.typ!=="All types")a++;if(st.sub!=="All suburbs")a++;
+  $("fN").textContent="5 groups · "+a+" active";
+}
+
+var q=$("q"),ac=$("ac"),idx=-1,list=[];
+function closeAc(){ac.classList.remove("open");idx=-1}
+function openAc(t){
+  t=t.trim().toLowerCase();
+  list=B.filter(function(b){return !t||b.addr.toLowerCase().indexOf(t)>=0||b.suburb.toLowerCase().indexOf(t)>=0}).slice(0,9);
+  if(!list.length){closeAc();return}
+  ac.innerHTML=list.map(function(b,i){return '<button data-i="'+i+'"><span>'+esc(b.addr)+'</span><span class="r mono">'+esc(b.suburb)+' · '+b.weekDrops+'/wk</span></button>'}).join('');
+  ac.classList.add("open");
+  Array.prototype.forEach.call(ac.querySelectorAll("button"),function(btn){
+    btn.addEventListener("mousedown",function(e){e.preventDefault();pick(list[+btn.getAttribute("data-i")])})});
+}
+function pick(b){sel=b;q.value=b.addr;closeAc();setTab("sales");renderSales()}
+q.addEventListener("input",function(){openAc(q.value)});
+q.addEventListener("focus",function(){openAc(q.value)});
+q.addEventListener("blur",function(){setTimeout(closeAc,140)});
+q.addEventListener("keydown",function(e){
+  if(!ac.classList.contains("open"))return;
+  var btns=ac.querySelectorAll("button");
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();idx+=(e.key==="ArrowDown"?1:-1);
+    if(idx<0)idx=btns.length-1;if(idx>=btns.length)idx=0;
+    Array.prototype.forEach.call(btns,function(b,i){b.classList.toggle("on",i===idx)})}
+  else if(e.key==="Enter"){e.preventDefault();pick(list[idx>=0?idx:0])}
+  else if(e.key==="Escape"){closeAc()}
+});
+function setTab(v){
+  Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(t){t.setAttribute("aria-selected",String(t.getAttribute("data-v")===v))});
+  $("v-sales").classList.toggle("hidden",v!=="sales");
+  $("v-mkt").classList.toggle("hidden",v!=="mkt");
+}
+Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(t){t.addEventListener("click",function(){setTab(t.getAttribute("data-v"))})});
+function renderAll(){renderSales();renderMkt()}
+q.value=sel.addr;countF();renderAll();
+})();
+</script>
